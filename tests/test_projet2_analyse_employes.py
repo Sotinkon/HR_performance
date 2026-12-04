@@ -173,6 +173,7 @@ class EmployeeAnalysisTests(unittest.TestCase):
                 "hr_analytics_demo.csv",
                 "classement_employes.csv",
                 "statistiques_departements.csv",
+                "correlations.csv",
                 "top_employes.png",
                 "distribution_performance.png",
                 "distribution_hours.png",
@@ -193,6 +194,22 @@ class EmployeeAnalysisTests(unittest.TestCase):
                 {"Department", "PerformanceScore", "HoursWorked", "Satisfaction"},
             )
             self.assertEqual(len(department_stats), 6)
+            correlations = pd.read_csv(Path(directory) / "correlations.csv")
+            self.assertEqual(
+                list(correlations.columns),
+                [
+                    "Variable",
+                    "PerformanceScore",
+                    "HoursWorked",
+                    "Satisfaction",
+                    "Age",
+                ],
+            )
+            performance_correlation = correlations.loc[
+                correlations["Variable"] == "PerformanceScore",
+                "PerformanceScore",
+            ].iloc[0]
+            self.assertAlmostEqual(performance_correlation, 1)
             with (Path(directory) / "classement_employes.csv").open(
                 newline="", encoding="utf-8"
             ) as file:
