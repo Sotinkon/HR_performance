@@ -62,7 +62,7 @@ Par défaut, le séparateur est la virgule et l'encodage est `utf-8-sig` (UTF-8
 avec ou sans marque BOM). Utiliser `--delimiter` et `--encoding` pour adapter
 ces valeurs à l'export source.
 
-Exemple minimal :
+Un [modèle CSV fictif complet](examples/hr_data_template.csv) est fourni. Exemple minimal :
 
 ```csv
 EmployeeID,Department,PerformanceScore,HoursWorked,Satisfaction
