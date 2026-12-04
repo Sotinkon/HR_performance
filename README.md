@@ -114,6 +114,9 @@ Les détails des calculs et leurs limites sont décrits dans le
 python -m unittest discover -s tests -v
 ```
 
+La même commande est exécutée automatiquement par GitHub Actions sur Python
+3.12 et 3.13 pour les pushes sur `main` et les pull requests.
+
 ## Documentation complémentaire
 
 - [Vue d'ensemble du projet](docs/PROJECT_OVERVIEW.md)

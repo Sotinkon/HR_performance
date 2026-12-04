@@ -18,6 +18,9 @@ doit pas créer de données de test ou de graphiques dans la racine du dépôt.
 Après une modification, vérifier aussi `git status` et ne jamais ajouter un
 export RH ou des résultats issus de données réelles.
 
+GitHub Actions exécute la même suite de tests à chaque push sur `main` et pour
+les pull requests ciblant `main`, sur Python 3.12 et 3.13.
+
 ## Dépannage
 
 | Symptôme | Vérification / solution |
