@@ -1,4 +1,6 @@
+import contextlib
 import csv
+import io
 import subprocess
 import sys
 import tempfile
@@ -60,6 +62,35 @@ class EmployeeAnalysisTests(unittest.TestCase):
             ).to_csv(duplicate_path, index=False)
             with self.assertRaisesRegex(ValueError, "EmployeeID doit être unique"):
                 load_employee_data(duplicate_path)
+
+    def test_loader_reports_disjoint_row_rejection_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "employees.csv"
+            pd.DataFrame(
+                [
+                    ["1", "", 80, 40, 75],
+                    ["2", "IT", "invalid", 40, 70],
+                    ["3", "HR", 70, 0, 60],
+                    ["4", "Sales", 82, 38, 90],
+                ],
+                columns=[
+                    "EmployeeID",
+                    "Department",
+                    "PerformanceScore",
+                    "HoursWorked",
+                    "Satisfaction",
+                ],
+            ).to_csv(path, index=False)
+            output = io.StringIO()
+
+            with contextlib.redirect_stdout(output):
+                loaded = load_employee_data(path)
+
+            self.assertEqual(len(loaded), 1)
+            self.assertIn("3 ligne(s) écartée(s)", output.getvalue())
+            self.assertIn("identifiant/département manquant(s) : 1", output.getvalue())
+            self.assertIn("valeur numérique invalide/non finie : 1", output.getvalue())
+            self.assertIn("heures <= 0 : 1", output.getvalue())
 
     def test_loader_reports_missing_required_columns(self):
         with tempfile.TemporaryDirectory() as directory:
