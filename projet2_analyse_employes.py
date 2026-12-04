@@ -257,6 +257,42 @@ def save_visualizations(data, output_dir):
     return correlation
 
 
+def write_summary_report(data, department_stats, outlier_counts, output_dir):
+    """Write an aggregate Markdown report without employee-level records."""
+    best_department = department_stats["PerformanceScore"].idxmax()
+    report = [
+        "# Résumé de l'analyse HR Performance",
+        "",
+        "## Périmètre",
+        "",
+        f"- Lignes analysées : {len(data)}",
+        f"- Départements : {data['Department'].nunique()}",
+        "",
+        "## Indicateurs descriptifs",
+        "",
+        f"- Performance moyenne : {data['PerformanceScore'].mean():.2f}",
+        f"- Heures travaillées moyennes : {data['HoursWorked'].mean():.2f}",
+        f"- Satisfaction moyenne : {data['Satisfaction'].mean():.2f}",
+        f"- Moyenne de performance la plus élevée par département : {best_department}",
+        "",
+        "## Valeurs atypiques selon la règle IQR",
+        "",
+        f"- PerformanceScore : {outlier_counts['PerformanceScore']}",
+        f"- HoursWorked : {outlier_counts['HoursWorked']}",
+        "",
+        "## Limites",
+        "",
+        "Ce résumé est descriptif : il ne démontre pas de causalité et ne constitue "
+        "pas une évaluation des personnes. Le score de contribution et les "
+        "statistiques ne doivent pas être utilisés pour des décisions individuelles "
+        "en matière d'emploi.",
+        "",
+    ]
+    (output_dir / "rapport_synthese.md").write_text(
+        "\n".join(report), encoding="utf-8"
+    )
+
+
 def run_analysis(data, top_count, output_dir):
     """Print descriptive results and write all generated files."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -281,9 +317,11 @@ def run_analysis(data, top_count, output_dir):
         )
 
     outlier_reports = []
+    outlier_counts = {}
     for column in ("PerformanceScore", "HoursWorked"):
         lower_bound, upper_bound = iqr_bounds(data, column)
         outliers = find_outliers(data, column)
+        outlier_counts[column] = len(outliers)
         print(f"\n--- Valeurs atypiques {column} ({len(outliers)}) ---")
         print(
             outliers[
@@ -302,6 +340,7 @@ def run_analysis(data, top_count, output_dir):
     )
 
     correlation = save_visualizations(data, output_dir)
+    write_summary_report(data, department_stats, outlier_counts, output_dir)
     print("\n--- Matrice de corrélation ---")
     print(correlation)
     print(
