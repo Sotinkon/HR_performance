@@ -174,6 +174,7 @@ class EmployeeAnalysisTests(unittest.TestCase):
                 "classement_employes.csv",
                 "statistiques_departements.csv",
                 "correlations.csv",
+                "valeurs_atypiques.csv",
                 "top_employes.png",
                 "distribution_performance.png",
                 "distribution_hours.png",
@@ -210,6 +211,27 @@ class EmployeeAnalysisTests(unittest.TestCase):
                 "PerformanceScore",
             ].iloc[0]
             self.assertAlmostEqual(performance_correlation, 1)
+            outlier_report = pd.read_csv(
+                Path(directory) / "valeurs_atypiques.csv"
+            )
+            self.assertEqual(
+                set(outlier_report.columns),
+                {
+                    "EmployeeID",
+                    "Department",
+                    "Measure",
+                    "Value",
+                    "LowerBound",
+                    "UpperBound",
+                },
+            )
+            self.assertGreater(len(outlier_report), 0)
+            self.assertTrue(
+                (
+                    (outlier_report["Value"] < outlier_report["LowerBound"])
+                    | (outlier_report["Value"] > outlier_report["UpperBound"])
+                ).all()
+            )
             with (Path(directory) / "classement_employes.csv").open(
                 newline="", encoding="utf-8"
             ) as file:
