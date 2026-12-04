@@ -172,6 +172,7 @@ class EmployeeAnalysisTests(unittest.TestCase):
             expected_outputs = {
                 "hr_analytics_demo.csv",
                 "classement_employes.csv",
+                "statistiques_departements.csv",
                 "top_employes.png",
                 "distribution_performance.png",
                 "distribution_hours.png",
@@ -184,6 +185,14 @@ class EmployeeAnalysisTests(unittest.TestCase):
                     {path.name for path in Path(directory).iterdir()}
                 )
             )
+            department_stats = pd.read_csv(
+                Path(directory) / "statistiques_departements.csv"
+            )
+            self.assertEqual(
+                set(department_stats.columns),
+                {"Department", "PerformanceScore", "HoursWorked", "Satisfaction"},
+            )
+            self.assertEqual(len(department_stats), 6)
             with (Path(directory) / "classement_employes.csv").open(
                 newline="", encoding="utf-8"
             ) as file:
