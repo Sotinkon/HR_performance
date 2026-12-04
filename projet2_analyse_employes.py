@@ -106,16 +106,21 @@ def load_employee_data(path, delimiter=",", encoding="utf-8-sig"):
     if "Age" in data.columns:
         data["Age"] = pd.to_numeric(data["Age"], errors="coerce")
 
-    valid_rows = data[["EmployeeID", "Department"]].notna().all(axis=1)
-    valid_rows &= np.isfinite(data[NUMERIC_COLUMNS]).all(axis=1)
-    valid_rows &= data["HoursWorked"] > 0
+    missing_identity = data[["EmployeeID", "Department"]].isna().any(axis=1)
+    invalid_numeric = ~np.isfinite(data[NUMERIC_COLUMNS]).all(axis=1)
+    invalid_numeric &= ~missing_identity
+    nonpositive_hours = data["HoursWorked"].le(0)
+    nonpositive_hours &= ~(missing_identity | invalid_numeric)
+    valid_rows = ~(missing_identity | invalid_numeric | nonpositive_hours)
     discarded = int((~valid_rows).sum())
     data = data.loc[valid_rows].reset_index(drop=True)
 
     if discarded:
         print(
-            f"{discarded} ligne(s) écartée(s) : identifiant ou département vide, "
-            "valeur numérique invalide/non finie ou heures travaillées nulles."
+            f"{discarded} ligne(s) écartée(s) : "
+            f"identifiant/département manquant(s) : {int(missing_identity.sum())}, "
+            f"valeur numérique invalide/non finie : {int(invalid_numeric.sum())}, "
+            f"heures <= 0 : {int(nonpositive_hours.sum())}."
         )
     if data.empty:
         raise ValueError("Aucune ligne exploitable dans le fichier.")

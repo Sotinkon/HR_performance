@@ -54,7 +54,8 @@ obligatoires :
 `Segment` et `Age` sont facultatives. `Age`, si présente, doit être numérique
 pour contribuer à la matrice de corrélation. Les lignes sans identifiant ou
 département, avec des valeurs requises manquantes/non numériques/non finies,
-ou avec zéro heure ou moins, sont exclues et leur nombre est affiché.
+ou avec zéro heure ou moins, sont exclues. Le terminal indique le nombre
+écarté par catégorie, sans double comptage.
 Les identifiants en double et les colonnes obligatoires absentes provoquent
 une erreur explicite.
 Par défaut, le séparateur est la virgule et l'encodage est `utf-8-sig` (UTF-8
