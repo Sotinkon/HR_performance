@@ -53,3 +53,9 @@ Thumbs.db
 *.tmp
 *.temp
 *.log
+
+# Local project files that must stay on this machine
+COMMITS_PLAN.md
+generate_commits.sh
+GUIDE_ADAPTATION.md
+RESULTS_INTERPRETATION.md
