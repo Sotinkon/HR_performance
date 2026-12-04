@@ -77,6 +77,7 @@ Le dossier indiqué par `--output-dir` contient :
 
 - `hr_analytics_demo.csv` — uniquement lorsque le script génère les données ;
 - `classement_employes.csv` — classement complet avec rang et score ;
+- `statistiques_departements.csv` — moyennes des indicateurs par département ;
 - `top_employes.png` — visualisation des N premiers ;
 - `distribution_performance.png` et `distribution_hours.png` ;
 - `performance_by_department.png` et `hours_by_department.png` ;

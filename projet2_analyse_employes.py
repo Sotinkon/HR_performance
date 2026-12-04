@@ -259,11 +259,11 @@ def run_analysis(data, top_count, output_dir):
     print(data.describe(include="all"))
 
     print("\n--- Moyennes par département ---")
-    print(
-        data.groupby("Department")[
-            ["PerformanceScore", "HoursWorked", "Satisfaction"]
-        ].mean()
-    )
+    department_stats = data.groupby("Department")[
+        ["PerformanceScore", "HoursWorked", "Satisfaction"]
+    ].mean()
+    print(department_stats)
+    department_stats.to_csv(output_dir / "statistiques_departements.csv")
     if "Segment" in data.columns:
         print("\n--- Statistiques par segment ---")
         print(
