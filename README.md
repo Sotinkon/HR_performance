@@ -7,7 +7,8 @@ produit des graphiques ainsi qu'un classement exploratoire.
 
 ## Installation
 
-Python 3.9 ou supérieur est recommandé.
+Python 3.12 ou supérieur est requis par les versions actuelles des dépendances
+non épinglées.
 
 ```bash
 python3 -m venv .venv
