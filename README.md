@@ -99,3 +99,12 @@ confidentialité et l'équité de toute analyse avec les personnes compétentes.
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Documentation complémentaire
+
+- [Vue d'ensemble du projet](docs/PROJECT_OVERVIEW.md)
+- [Préparer un fichier CSV](docs/DATA_GUIDE.md)
+- [Méthodes d'analyse](docs/METHODOLOGY.md)
+- [Fichiers de résultats](docs/OUTPUTS.md)
+- [Usage responsable et confidentialité](docs/RESPONSIBLE_USE.md)
+- [Dépannage et développement](docs/DEVELOPMENT.md)
