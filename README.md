@@ -104,6 +104,8 @@ Ne pas utiliser ce script, son score ou son classement pour prendre des
 décisions d'embauche, de rémunération, de promotion ou de licenciement. Pour
 des données réelles, vérifier leur qualité, leur base légale, leur
 confidentialité et l'équité de toute analyse avec les personnes compétentes.
+Les détails des calculs et leurs limites sont décrits dans le
+[guide méthodologique](docs/METHODOLOGY.md).
 
 ## Tests
 
