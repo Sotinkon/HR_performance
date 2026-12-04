@@ -166,13 +166,19 @@ def generate_demo_data():
     )
 
 
-def find_outliers(data, column):
-    """Return rows outside the 1.5×IQR range for a numeric column."""
+def iqr_bounds(data, column):
+    """Return lower and upper 1.5×IQR bounds for a numeric column."""
     first_quartile = data[column].quantile(0.25)
     third_quartile = data[column].quantile(0.75)
     interquartile_range = third_quartile - first_quartile
     lower_bound = first_quartile - 1.5 * interquartile_range
     upper_bound = third_quartile + 1.5 * interquartile_range
+    return lower_bound, upper_bound
+
+
+def find_outliers(data, column):
+    """Return rows outside the 1.5×IQR range for a numeric column."""
+    lower_bound, upper_bound = iqr_bounds(data, column)
     return data.loc[
         (data[column] < lower_bound) | (data[column] > upper_bound)
     ]
@@ -274,7 +280,9 @@ def run_analysis(data, top_count, output_dir):
             ].agg(["mean", "median", "std"])
         )
 
+    outlier_reports = []
     for column in ("PerformanceScore", "HoursWorked"):
+        lower_bound, upper_bound = iqr_bounds(data, column)
         outliers = find_outliers(data, column)
         print(f"\n--- Valeurs atypiques {column} ({len(outliers)}) ---")
         print(
@@ -282,6 +290,16 @@ def run_analysis(data, top_count, output_dir):
                 ["EmployeeID", "Department", "PerformanceScore", "HoursWorked"]
             ].to_string(index=False)
         )
+        report = outliers[["EmployeeID", "Department"]].copy()
+        report["Measure"] = column
+        report["Value"] = outliers[column]
+        report["LowerBound"] = lower_bound
+        report["UpperBound"] = upper_bound
+        outlier_reports.append(report)
+
+    pd.concat(outlier_reports, ignore_index=True).to_csv(
+        output_dir / "valeurs_atypiques.csv", index=False
+    )
 
     correlation = save_visualizations(data, output_dir)
     print("\n--- Matrice de corrélation ---")

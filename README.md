@@ -79,6 +79,7 @@ Le dossier indiqué par `--output-dir` contient :
 - `classement_employes.csv` — classement complet avec rang et score ;
 - `statistiques_departements.csv` — moyennes des indicateurs par département ;
 - `correlations.csv` — matrice de corrélation exploitable en tableur ;
+- `valeurs_atypiques.csv` — valeurs signalées et bornes IQR utilisées ;
 - `top_employes.png` — visualisation des N premiers ;
 - `distribution_performance.png` et `distribution_hours.png` ;
 - `performance_by_department.png` et `hours_by_department.png` ;
