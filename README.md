@@ -26,6 +26,9 @@ python projet2_analyse_employes.py --output-dir results
 # Analyser son propre CSV, n'afficher que les cinq premiers du classement
 python projet2_analyse_employes.py --data mon_export.csv --top 5 --output-dir results
 
+# Lire un export séparé par des points-virgules et encodé en Windows-1252
+python projet2_analyse_employes.py --data mon_export.csv --delimiter ';' --encoding cp1252
+
 # Afficher l'aide
 python projet2_analyse_employes.py --help
 ```
@@ -54,6 +57,9 @@ département, avec des valeurs requises manquantes/non numériques/non finies,
 ou avec zéro heure ou moins, sont exclues et leur nombre est affiché.
 Les identifiants en double et les colonnes obligatoires absentes provoquent
 une erreur explicite.
+Par défaut, le séparateur est la virgule et l'encodage est `utf-8-sig` (UTF-8
+avec ou sans marque BOM). Utiliser `--delimiter` et `--encoding` pour adapter
+ces valeurs à l'export source.
 
 Exemple minimal :
 

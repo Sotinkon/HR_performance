@@ -27,6 +27,13 @@ NUMERIC_COLUMNS = ["PerformanceScore", "HoursWorked", "Satisfaction"]
 SCORE_WEIGHTS = {"Performance": 0.5, "Efficacite": 0.3, "Satisfaction": 0.2}
 
 
+def parse_delimiter(value):
+    """Validate a one-character CSV delimiter for argparse."""
+    if len(value) != 1:
+        raise argparse.ArgumentTypeError("le séparateur doit être un seul caractère")
+    return value
+
+
 def parse_args(argv=None):
     """Parse command-line options."""
     parser = argparse.ArgumentParser(
@@ -36,6 +43,17 @@ def parse_args(argv=None):
         "--data",
         type=Path,
         help="chemin du fichier CSV à analyser (sinon : données de démonstration)",
+    )
+    parser.add_argument(
+        "--delimiter",
+        type=parse_delimiter,
+        default=",",
+        help="séparateur du CSV d'entrée (défaut : virgule)",
+    )
+    parser.add_argument(
+        "--encoding",
+        default="utf-8-sig",
+        help="encodage du CSV d'entrée (défaut : utf-8-sig)",
     )
     parser.add_argument(
         "--top",
@@ -55,13 +73,19 @@ def parse_args(argv=None):
     return args
 
 
-def load_employee_data(path):
+def load_employee_data(path, delimiter=",", encoding="utf-8-sig"):
     """Load and validate a CSV, reporting how many unusable rows were removed."""
     try:
-        data = pd.read_csv(path)
+        data = pd.read_csv(path, sep=delimiter, encoding=encoding)
     except FileNotFoundError as error:
         raise ValueError(f"Fichier introuvable : {path}") from error
-    except (OSError, UnicodeDecodeError, pd.errors.EmptyDataError, pd.errors.ParserError) as error:
+    except (
+        OSError,
+        UnicodeDecodeError,
+        LookupError,
+        pd.errors.EmptyDataError,
+        pd.errors.ParserError,
+    ) as error:
         raise ValueError(f"Impossible de lire le fichier {path} : {error}") from error
 
     missing_columns = [column for column in REQUIRED_COLUMNS if column not in data.columns]
@@ -319,7 +343,9 @@ def main(argv=None):
     args = parse_args(argv)
     try:
         if args.data:
-            employee_data = load_employee_data(args.data)
+            employee_data = load_employee_data(
+                args.data, delimiter=args.delimiter, encoding=args.encoding
+            )
         else:
             employee_data = generate_demo_data()
             args.output_dir.mkdir(parents=True, exist_ok=True)
