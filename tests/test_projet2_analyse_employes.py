@@ -175,6 +175,7 @@ class EmployeeAnalysisTests(unittest.TestCase):
                 "statistiques_departements.csv",
                 "correlations.csv",
                 "valeurs_atypiques.csv",
+                "rapport_synthese.md",
                 "top_employes.png",
                 "distribution_performance.png",
                 "distribution_hours.png",
@@ -232,6 +233,13 @@ class EmployeeAnalysisTests(unittest.TestCase):
                     | (outlier_report["Value"] > outlier_report["UpperBound"])
                 ).all()
             )
+            summary_report = (Path(directory) / "rapport_synthese.md").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("Lignes analysées : 200", summary_report)
+            self.assertIn("Satisfaction moyenne", summary_report)
+            self.assertNotIn("EmployeeID", summary_report)
+            self.assertNotIn("ScoreContribution", summary_report)
             with (Path(directory) / "classement_employes.csv").open(
                 newline="", encoding="utf-8"
             ) as file:
