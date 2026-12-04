@@ -1,233 +1,344 @@
-"""
-Projet 2 : Explorer et comprendre les performances des employés
-Python / pandas / seaborn
+"""Explore employee performance data and generate descriptive reports.
 
-Objectif : étudier les distributions des scores de performance et des heures travaillées,
-identifier des outliers et visualiser les tendances.
-
-Ce script génère un dataset de démonstration si aucun jeu de données n'est fourni.
-Avec --data, il analyse votre propre export RH en CSV.
-
-Il termine par un score de contribution (0-100) qui classe les employés selon
-leur performance, leur efficacité (performance par heure travaillée) et leur
-satisfaction, puis affiche le top N.
-
-Usage :
-    python projet2_analyse_employes.py                      # dataset de démonstration
-    python projet2_analyse_employes.py --data mes_rh.csv    # vos données
-    python projet2_analyse_employes.py --data mes_rh.csv --top 5
+Without ``--data``, the script creates a reproducible synthetic dataset.
+With ``--data``, it analyses a CSV export with the required HR columns.
 """
 
 import argparse
 import sys
+from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import matplotlib.pyplot as plt
 
-sns.set(style="whitegrid")
 
-# Colonnes nécessaires à l'analyse et au score
-REQUIRED_COLUMNS = ["EmployeeID", "Department", "PerformanceScore", "HoursWorked", "Satisfaction"]
+sns.set_theme(style="whitegrid")
 
-# Poids du score de contribution (somme = 1). La performance pèse le plus ;
-# l'efficacité récompense qui produit beaucoup sans heures excessives ;
-# la satisfaction reflète l'engagement, qui compte pour le collectif.
+REQUIRED_COLUMNS = [
+    "EmployeeID",
+    "Department",
+    "PerformanceScore",
+    "HoursWorked",
+    "Satisfaction",
+]
+NUMERIC_COLUMNS = ["PerformanceScore", "HoursWorked", "Satisfaction"]
 SCORE_WEIGHTS = {"Performance": 0.5, "Efficacite": 0.3, "Satisfaction": 0.2}
 
-parser = argparse.ArgumentParser(description="Analyse des performances des employés et classement par contribution.")
-parser.add_argument("--data", help="chemin d'un export RH en CSV (sinon : dataset de démonstration)")
-parser.add_argument("--top", type=int, default=10, help="nombre d'employés à afficher dans le classement (défaut : 10)")
-args = parser.parse_args()
-if args.top < 1:
-    parser.error("--top doit être au moins 1")
+
+def parse_args(argv=None):
+    """Parse command-line options."""
+    parser = argparse.ArgumentParser(
+        description="Analyse descriptive des performances des employés."
+    )
+    parser.add_argument(
+        "--data",
+        type=Path,
+        help="chemin du fichier CSV à analyser (sinon : données de démonstration)",
+    )
+    parser.add_argument(
+        "--top",
+        type=int,
+        default=10,
+        help="nombre d'employés à afficher (défaut : 10)",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("."),
+        help="dossier de destination des résultats (défaut : dossier courant)",
+    )
+    args = parser.parse_args(argv)
+    if args.top < 1:
+        parser.error("--top doit être au moins 1")
+    return args
 
 
 def load_employee_data(path):
-    """Charge un CSV RH, vérifie les colonnes et écarte les lignes inutilisables."""
+    """Load and validate a CSV, reporting how many unusable rows were removed."""
     try:
         data = pd.read_csv(path)
-    except FileNotFoundError:
-        sys.exit(f"Fichier introuvable : {path}")
-    missing = [c for c in REQUIRED_COLUMNS if c not in data.columns]
-    if missing:
-        sys.exit(f"Colonnes manquantes dans {path} : {', '.join(missing)}\nColonnes attendues : {', '.join(REQUIRED_COLUMNS)}")
-    for col in ["PerformanceScore", "HoursWorked", "Satisfaction"]:
-        data[col] = pd.to_numeric(data[col], errors="coerce")
-    before = len(data)
-    data = data.dropna(subset=REQUIRED_COLUMNS)
-    data = data[data["HoursWorked"] > 0]
-    if len(data) < before:
-        print(f"{before - len(data)} ligne(s) écartée(s) : valeurs manquantes, non numériques ou heures nulles.")
+    except FileNotFoundError as error:
+        raise ValueError(f"Fichier introuvable : {path}") from error
+    except (OSError, UnicodeDecodeError, pd.errors.EmptyDataError, pd.errors.ParserError) as error:
+        raise ValueError(f"Impossible de lire le fichier {path} : {error}") from error
+
+    missing_columns = [column for column in REQUIRED_COLUMNS if column not in data.columns]
+    if missing_columns:
+        raise ValueError(
+            f"Colonnes manquantes dans {path} : {', '.join(missing_columns)}. "
+            f"Colonnes obligatoires : {', '.join(REQUIRED_COLUMNS)}"
+        )
+
+    data = data.copy()
+    data["EmployeeID"] = data["EmployeeID"].astype("string").str.strip()
+    data["Department"] = data["Department"].astype("string").str.strip()
+    data[["EmployeeID", "Department"]] = data[
+        ["EmployeeID", "Department"]
+    ].replace("", pd.NA)
+    for column in NUMERIC_COLUMNS:
+        data[column] = pd.to_numeric(data[column], errors="coerce")
+    if "Age" in data.columns:
+        data["Age"] = pd.to_numeric(data["Age"], errors="coerce")
+
+    valid_rows = data[["EmployeeID", "Department"]].notna().all(axis=1)
+    valid_rows &= np.isfinite(data[NUMERIC_COLUMNS]).all(axis=1)
+    valid_rows &= data["HoursWorked"] > 0
+    discarded = int((~valid_rows).sum())
+    data = data.loc[valid_rows].reset_index(drop=True)
+
+    if discarded:
+        print(
+            f"{discarded} ligne(s) écartée(s) : identifiant ou département vide, "
+            "valeur numérique invalide/non finie ou heures travaillées nulles."
+        )
     if data.empty:
-        sys.exit("Aucune ligne exploitable dans le fichier.")
-    return data.reset_index(drop=True)
+        raise ValueError("Aucune ligne exploitable dans le fichier.")
+    if data["EmployeeID"].duplicated().any():
+        duplicates = data.loc[data["EmployeeID"].duplicated(), "EmployeeID"].unique()
+        raise ValueError(
+            "EmployeeID doit être unique. Identifiants en doublon : "
+            + ", ".join(duplicates.astype(str))
+        )
+    return data
 
 
 def generate_demo_data():
-    """Jeu de données de démonstration : 200 employés simulés, avec quelques outliers."""
-    np.random.seed(42)
-
+    """Create the reproducible 200-employee demonstration dataset."""
+    rng = np.random.default_rng(42)
     n_employees = 200
-
     departments = ["Sales", "Marketing", "Finance", "HR", "Operations", "IT"]
     segments = ["Junior", "Mid", "Senior"]
 
-    # Simuler des scores de performance et des heures travaillées
-    performance_score = np.clip(np.random.normal(loc=70, scale=12, size=n_employees), 30, 100)
-    hours_worked = np.clip(np.random.normal(loc=42, scale=5, size=n_employees), 30, 60)
-
-    # Ajouter quelques outliers
+    performance_score = np.clip(
+        rng.normal(loc=70, scale=12, size=n_employees), 30, 100
+    )
+    hours_worked = np.clip(rng.normal(loc=42, scale=5, size=n_employees), 30, 60)
     performance_score[[5, 27, 73]] = [20, 95, 99]
     hours_worked[[12, 56, 145]] = [25, 65, 70]
 
-    employee_data = pd.DataFrame({
-        "EmployeeID": range(1, n_employees + 1),
-        "Department": np.random.choice(departments, size=n_employees, p=[0.22, 0.18, 0.16, 0.14, 0.18, 0.12]),
-        "Segment": np.random.choice(segments, size=n_employees, p=[0.4, 0.4, 0.2]),
-        "Satisfaction": np.clip(np.random.normal(loc=70, scale=15, size=n_employees), 30, 100),
-        "PerformanceScore": performance_score,
-        "HoursWorked": hours_worked,
-        "Age": np.random.randint(22, 60, size=n_employees),
-    })
+    return pd.DataFrame(
+        {
+            "EmployeeID": range(1, n_employees + 1),
+            "Department": rng.choice(
+                departments,
+                size=n_employees,
+                p=[0.22, 0.18, 0.16, 0.14, 0.18, 0.12],
+            ),
+            "Segment": rng.choice(segments, size=n_employees, p=[0.4, 0.4, 0.2]),
+            "Satisfaction": np.clip(
+                rng.normal(loc=70, scale=15, size=n_employees), 30, 100
+            ),
+            "PerformanceScore": performance_score,
+            "HoursWorked": hours_worked,
+            "Age": rng.integers(22, 60, size=n_employees),
+        }
+    )
 
-    # Sauvegarder le jeu de données pour réutilisation
-    employee_data.to_csv("hr_analytics_demo.csv", index=False)
-    print("\nJeu de données généré et sauvegardé dans hr_analytics_demo.csv")
-    return employee_data
+
+def find_outliers(data, column):
+    """Return rows outside the 1.5×IQR range for a numeric column."""
+    first_quartile = data[column].quantile(0.25)
+    third_quartile = data[column].quantile(0.75)
+    interquartile_range = third_quartile - first_quartile
+    lower_bound = first_quartile - 1.5 * interquartile_range
+    upper_bound = third_quartile + 1.5 * interquartile_range
+    return data.loc[
+        (data[column] < lower_bound) | (data[column] > upper_bound)
+    ]
 
 
-employee_data = load_employee_data(args.data) if args.data else generate_demo_data()
+def calculate_contribution_score(data):
+    """Return a copy with normalized contribution scores in the 0–100 range."""
+    scored = data.copy()
+    scored["Efficacite"] = scored["PerformanceScore"] / scored["HoursWorked"]
+    criteria = {
+        "Performance": scored["PerformanceScore"],
+        "Efficacite": scored["Efficacite"],
+        "Satisfaction": scored["Satisfaction"],
+    }
+    scored["ScoreContribution"] = 100 * sum(
+        SCORE_WEIGHTS[name] * values.rank(pct=True)
+        for name, values in criteria.items()
+    )
+    return scored
 
-# Afficher un résumé du jeu de données
-print("--- Aperçu du jeu de données ---")
-print(employee_data.head())
-print("\n--- Statistiques descriptives ---")
-print(employee_data.describe(include='all'))
 
-# Analyse descriptive
-print("\n--- Moyennes par département ---")
-print(employee_data.groupby("Department")[['PerformanceScore', 'HoursWorked', 'Satisfaction']].mean())
+def save_visualizations(data, output_dir):
+    """Write the analysis charts into the selected output directory."""
+    plt.figure(figsize=(12, 6))
+    sns.histplot(data["PerformanceScore"], kde=True, bins=20, color="b")
+    plt.title("Distribution des scores de performance")
+    plt.xlabel("Performance Score")
+    plt.ylabel("Effectif")
+    plt.tight_layout()
+    plt.savefig(output_dir / "distribution_performance.png", dpi=150)
+    plt.close()
 
-if "Segment" in employee_data.columns:
-    print("\n--- Stats par segment ---")
-    print(employee_data.groupby("Segment")[['PerformanceScore', 'HoursWorked', 'Satisfaction']].agg(['mean','median','std']))
+    plt.figure(figsize=(12, 6))
+    sns.histplot(data["HoursWorked"], kde=True, bins=20, color="g")
+    plt.title("Distribution des heures travaillées")
+    plt.xlabel("Hours Worked")
+    plt.ylabel("Effectif")
+    plt.tight_layout()
+    plt.savefig(output_dir / "distribution_hours.png", dpi=150)
+    plt.close()
 
-# Visualisations
-plt.figure(figsize=(12, 6))
-sns.histplot(employee_data['PerformanceScore'], kde=True, bins=20, color='b')
-plt.title('Distribution des scores de performance')
-plt.xlabel('Performance Score')
-plt.ylabel('Effectif')
-plt.savefig('distribution_performance.png', dpi=150)
-plt.close()
+    plt.figure(figsize=(14, 6))
+    sns.boxplot(x="Department", y="PerformanceScore", data=data, color="#8db7d5")
+    plt.title("Score de performance par département")
+    plt.xlabel("Département")
+    plt.ylabel("Performance Score")
+    plt.xticks(rotation=45)
+    plt.tight_layout()
+    plt.savefig(output_dir / "performance_by_department.png", dpi=150)
+    plt.close()
 
-plt.figure(figsize=(12, 6))
-sns.histplot(employee_data['HoursWorked'], kde=True, bins=20, color='g')
-plt.title('Distribution des heures travaillées')
-plt.xlabel('Hours Worked')
-plt.ylabel('Effectif')
-plt.savefig('distribution_hours.png', dpi=150)
-plt.close()
+    plt.figure(figsize=(14, 6))
+    sns.boxplot(x="Department", y="HoursWorked", data=data, color="#9dc9a3")
+    plt.title("Heures travaillées par département")
+    plt.xlabel("Département")
+    plt.ylabel("Hours Worked")
+    plt.xticks(rotation=45)
+    plt.tight_layout()
+    plt.savefig(output_dir / "hours_by_department.png", dpi=150)
+    plt.close()
 
-plt.figure(figsize=(14, 6))
-sns.boxplot(x='Department', y='PerformanceScore', data=employee_data, palette='Set2')
-plt.title('Score de performance par département')
-plt.xlabel('Département')
-plt.ylabel('Performance Score')
-plt.xticks(rotation=45)
-plt.tight_layout()
-plt.savefig('performance_by_department.png', dpi=150)
-plt.close()
+    correlation_columns = [
+        column
+        for column in ["PerformanceScore", "HoursWorked", "Satisfaction", "Age"]
+        if column in data.columns
+    ]
+    correlation = data[correlation_columns].corr()
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(correlation, annot=True, cmap="coolwarm", fmt=".2f")
+    plt.title("Matrice de corrélation")
+    plt.tight_layout()
+    plt.savefig(output_dir / "correlation_matrix.png", dpi=150)
+    plt.close()
+    return correlation
 
-plt.figure(figsize=(14, 6))
-sns.boxplot(x='Department', y='HoursWorked', data=employee_data, palette='Set3')
-plt.title('Heures travaillées par département')
-plt.xlabel('Département')
-plt.ylabel('Hours Worked')
-plt.xticks(rotation=45)
-plt.tight_layout()
-plt.savefig('hours_by_department.png', dpi=150)
-plt.close()
 
-# Détection d'outliers via IQR
-q1 = employee_data['PerformanceScore'].quantile(0.25)
-q3 = employee_data['PerformanceScore'].quantile(0.75)
-iqr = q3 - q1
-lower_bound = q1 - 1.5 * iqr
-upper_bound = q3 + 1.5 * iqr
-outliers_perf = employee_data[(employee_data['PerformanceScore'] < lower_bound) | (employee_data['PerformanceScore'] > upper_bound)]
+def run_analysis(data, top_count, output_dir):
+    """Print descriptive results and write all generated files."""
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-print(f"\n--- Outliers PerformanceScore ({len(outliers_perf)}) ---")
-print(outliers_perf[['EmployeeID', 'Department', 'PerformanceScore', 'HoursWorked', 'Satisfaction']])
+    print("--- Aperçu du jeu de données ---")
+    print(data.head())
+    print("\n--- Statistiques descriptives ---")
+    print(data.describe(include="all"))
 
-q1_h = employee_data['HoursWorked'].quantile(0.25)
-q3_h = employee_data['HoursWorked'].quantile(0.75)
-iqr_h = q3_h - q1_h
-lower_h = q1_h - 1.5 * iqr_h
-upper_h = q3_h + 1.5 * iqr_h
-outliers_hours = employee_data[(employee_data['HoursWorked'] < lower_h) | (employee_data['HoursWorked'] > upper_h)]
+    print("\n--- Moyennes par département ---")
+    print(
+        data.groupby("Department")[
+            ["PerformanceScore", "HoursWorked", "Satisfaction"]
+        ].mean()
+    )
+    if "Segment" in data.columns:
+        print("\n--- Statistiques par segment ---")
+        print(
+            data.groupby("Segment")[
+                ["PerformanceScore", "HoursWorked", "Satisfaction"]
+            ].agg(["mean", "median", "std"])
+        )
 
-print(f"\n--- Outliers HoursWorked ({len(outliers_hours)}) ---")
-print(outliers_hours[['EmployeeID', 'Department', 'PerformanceScore', 'HoursWorked', 'Satisfaction']])
+    for column in ("PerformanceScore", "HoursWorked"):
+        outliers = find_outliers(data, column)
+        print(f"\n--- Valeurs atypiques {column} ({len(outliers)}) ---")
+        print(
+            outliers[
+                ["EmployeeID", "Department", "PerformanceScore", "HoursWorked"]
+            ].to_string(index=False)
+        )
 
-# Corrélation
-corr_columns = [c for c in ['PerformanceScore', 'HoursWorked', 'Satisfaction', 'Age'] if c in employee_data.columns]
-corr = employee_data[corr_columns].corr()
-print("\n--- Matrice de corrélation ---")
-print(corr)
+    correlation = save_visualizations(data, output_dir)
+    print("\n--- Matrice de corrélation ---")
+    print(correlation)
+    print(
+        "\nVisualisations sauvegardées dans "
+        f"{output_dir.resolve()} : distribution_performance.png, distribution_hours.png, "
+        "performance_by_department.png, hours_by_department.png, correlation_matrix.png"
+    )
 
-plt.figure(figsize=(8, 6))
-sns.heatmap(corr, annot=True, cmap='coolwarm', fmt='.2f')
-plt.title('Matrice de corrélation')
-plt.tight_layout()
-plt.savefig('correlation_matrix.png', dpi=150)
-plt.close()
+    ranking = calculate_contribution_score(data).sort_values(
+        "ScoreContribution", ascending=False, kind="stable"
+    )
+    top = ranking.head(top_count)
+    weights_label = ", ".join(
+        f"{name} {int(weight * 100)}%" for name, weight in SCORE_WEIGHTS.items()
+    )
+    print(
+        f"\n--- Top {len(top)} des employés par score de contribution "
+        f"({weights_label}) ---"
+    )
+    print(
+        top[
+            [
+                "EmployeeID",
+                "Department",
+                "PerformanceScore",
+                "HoursWorked",
+                "Efficacite",
+                "Satisfaction",
+                "ScoreContribution",
+            ]
+        ]
+        .round(2)
+        .to_string(index=False)
+    )
 
-print("\nVisualisations sauvegardées : distribution_performance.png, distribution_hours.png, performance_by_department.png, hours_by_department.png, correlation_matrix.png")
+    best = ranking.iloc[0]
+    print(
+        f"\nScore le plus élevé : employé n°{best['EmployeeID']} "
+        f"({best['Department']}), {best['ScoreContribution']:.1f}/100. "
+        "Ce score exploratoire ne constitue pas une évaluation professionnelle."
+    )
+    ranking.insert(0, "Rang", range(1, len(ranking) + 1))
+    ranking.to_csv(output_dir / "classement_employes.csv", index=False)
 
-# Score de contribution
-# Chaque critère est converti en rang centile (0-1) : robuste aux outliers et
-# indépendant des unités (points, heures). Le score final est ramené sur 100.
-employee_data["Efficacite"] = employee_data["PerformanceScore"] / employee_data["HoursWorked"]
-criteria = {
-    "Performance": employee_data["PerformanceScore"],
-    "Efficacite": employee_data["Efficacite"],
-    "Satisfaction": employee_data["Satisfaction"],
-}
-employee_data["ScoreContribution"] = 100 * sum(
-    SCORE_WEIGHTS[name] * values.rank(pct=True) for name, values in criteria.items()
-)
+    labels = [f"#{employee_id} ({department})" for employee_id, department in zip(
+        top["EmployeeID"], top["Department"]
+    )]
+    plt.figure(figsize=(12, 6))
+    sns.barplot(x=top["ScoreContribution"].values, y=labels, color="#45a3e6")
+    plt.title(f"Top {len(top)} des employés par score de contribution")
+    plt.xlabel("Score de contribution (0-100)")
+    plt.ylabel("Employé")
+    plt.xlim(0, 100)
+    plt.tight_layout()
+    plt.savefig(output_dir / "top_employes.png", dpi=150)
+    plt.close()
+    print(
+        f"Classement complet : {output_dir / 'classement_employes.csv'} · "
+        f"graphique : {output_dir / 'top_employes.png'}"
+    )
 
-ranking = employee_data.sort_values("ScoreContribution", ascending=False).reset_index(drop=True)
-ranking.index = ranking.index + 1
-ranking.index.name = "Rang"
-top = ranking.head(args.top)
 
-weights_label = ", ".join(f"{name} {int(w * 100)}%" for name, w in SCORE_WEIGHTS.items())
-print(f"\n--- Top {len(top)} des employés par score de contribution ({weights_label}) ---")
-print(top[["EmployeeID", "Department", "PerformanceScore", "HoursWorked", "Efficacite", "Satisfaction", "ScoreContribution"]]
-      .round(2).to_string())
+def main(argv=None):
+    args = parse_args(argv)
+    try:
+        if args.data:
+            employee_data = load_employee_data(args.data)
+        else:
+            employee_data = generate_demo_data()
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            employee_data.to_csv(
+                args.output_dir / "hr_analytics_demo.csv", index=False
+            )
+            print(
+                "Jeu de données de démonstration sauvegardé dans "
+                f"{args.output_dir / 'hr_analytics_demo.csv'}"
+            )
+        run_analysis(employee_data, args.top, args.output_dir)
+    except ValueError as error:
+        print(f"Erreur : {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        print(f"Erreur d'accès aux fichiers : {error}", file=sys.stderr)
+        return 2
+    return 0
 
-best = ranking.iloc[0]
-print(
-    f"\nEmployé le plus contributif : n°{best['EmployeeID']} ({best['Department']}), "
-    f"score {best['ScoreContribution']:.1f}/100 : performance {best['PerformanceScore']:.0f}, "
-    f"{best['HoursWorked']:.0f} h/semaine, satisfaction {best['Satisfaction']:.0f}."
-)
 
-ranking.to_csv("classement_employes.csv")
-
-plt.figure(figsize=(12, 6))
-labels = [f"#{eid} ({dep})" for eid, dep in zip(top["EmployeeID"], top["Department"])]
-sns.barplot(x=top["ScoreContribution"].values, y=labels, color="#45a3e6")
-plt.title(f"Top {len(top)} des employés par score de contribution")
-plt.xlabel("Score de contribution (0-100)")
-plt.ylabel("Employé")
-plt.xlim(0, 100)
-plt.tight_layout()
-plt.savefig("top_employes.png", dpi=150)
-plt.close()
-
-print("Classement complet : classement_employes.csv · graphique : top_employes.png")
+if __name__ == "__main__":
+    raise SystemExit(main())
