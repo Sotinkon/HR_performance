@@ -240,6 +240,8 @@ def save_visualizations(data, output_dir):
         if column in data.columns
     ]
     correlation = data[correlation_columns].corr()
+    correlation.index.name = "Variable"
+    correlation.to_csv(output_dir / "correlations.csv")
     plt.figure(figsize=(8, 6))
     sns.heatmap(correlation, annot=True, cmap="coolwarm", fmt=".2f")
     plt.title("Matrice de corrélation")
