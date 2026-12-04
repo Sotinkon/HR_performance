@@ -41,6 +41,9 @@ env/
 *.gif
 *.pdf
 
+# Public synthetic input example
+!examples/hr_data_template.csv
+
 # Jupyter Notebook
 .ipynb_checkpoints/
 *.ipynb

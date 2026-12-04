@@ -1,0 +1,4 @@
+EmployeeID,Department,PerformanceScore,HoursWorked,Satisfaction,Segment,Age
+SAMPLE_001,Sales,78,40,82,Junior,28
+SAMPLE_002,IT,85,42,76,Senior,35
+SAMPLE_003,HR,71,37,88,Mid,42
