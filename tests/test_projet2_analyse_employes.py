@@ -11,6 +11,7 @@ from projet2_analyse_employes import (
     calculate_contribution_score,
     generate_demo_data,
     load_employee_data,
+    parse_args,
 )
 
 
@@ -67,6 +68,38 @@ class EmployeeAnalysisTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "Colonnes manquantes"):
                 load_employee_data(path)
+
+    def test_loader_reads_semicolon_csv_with_utf8_bom(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "employees.csv"
+            path.write_text(
+                "EmployeeID;Department;PerformanceScore;HoursWorked;Satisfaction\n"
+                "E001;Équipe;78;40;82\n",
+                encoding="utf-8-sig",
+            )
+
+            loaded = load_employee_data(path, delimiter=";")
+
+            self.assertEqual(loaded.loc[0, "Department"], "Équipe")
+
+    def test_loader_reads_configured_legacy_encoding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "employees.csv"
+            path.write_text(
+                "EmployeeID;Department;PerformanceScore;HoursWorked;Satisfaction\n"
+                "E001;Réception;78;40;82\n",
+                encoding="cp1252",
+            )
+
+            loaded = load_employee_data(
+                path, delimiter=";", encoding="cp1252"
+            )
+
+            self.assertEqual(loaded.loc[0, "Department"], "Réception")
+
+    def test_delimiter_must_be_one_character(self):
+        with self.assertRaises(SystemExit):
+            parse_args(["--delimiter", ";;"])
 
     def test_contribution_score_is_bounded_and_preserves_input(self):
         data = pd.DataFrame(
